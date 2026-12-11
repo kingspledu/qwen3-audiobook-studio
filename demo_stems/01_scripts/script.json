@@ -1,0 +1,66 @@
+{
+  "book_title": "비 오는 밤의 서재",
+  "author": "Qwen3 Audiobook Studio",
+  "chapters": [
+    {
+      "chapter_id": "ch01",
+      "title": "제1장. 자정의 방문객",
+      "ambience": {
+        "id": "amb_rain_fireplace",
+        "prompt": "Gentle steady rain falling on a window at night with soft crackling fireplace indoors, cozy quiet room tone, high quality ambient soundscape",
+        "negative_prompt": "speech, voice, music, singing, harsh static, clipping, loud thunder",
+        "duration_s": 12.0,
+        "volume_db": -16.0,
+        "ducked_volume_db": -25.0
+      },
+      "chunks": [
+        {
+          "chunk_id": "ch01_0001",
+          "speaker": "Sohee",
+          "instruct": "차분하고 깊이 있는 오디오북 나레이터 톤으로, 천천히 몰입감 있게 읽어줘.",
+          "text": "자정이 막 지난 시간, 오래된 서재의 창밖으로는 빗줄기가 조용히 유리를 두드리고 있었다.",
+          "sfx_before": null,
+          "sfx_after": {
+            "id": "sfx_footsteps_wood",
+            "prompt": "Slow heavy footsteps walking on an old creaky wooden floor indoors, clear foley sound effect, no music, no speech",
+            "duration_s": 4.0,
+            "volume_db": -4.0
+          },
+          "pause_after_ms": 500
+        },
+        {
+          "chunk_id": "ch01_0002",
+          "speaker": "Sohee",
+          "instruct": "약간 긴장감이 감도는 낮은 목소리로, 조심스럽게 읽어줘.",
+          "text": "그때였다. 복도 끝에서 낡은 마룻바닥을 밟는 느린 발자국 소리가 점점 가까워졌다.",
+          "sfx_before": null,
+          "sfx_after": {
+            "id": "sfx_door_creak",
+            "prompt": "Old heavy wooden door slowly creaking open in a quiet room, realistic foley sound effect, no voice, no music",
+            "duration_s": 3.5,
+            "volume_db": -3.0
+          },
+          "pause_after_ms": 600
+        },
+        {
+          "chunk_id": "ch01_0003",
+          "speaker": "Sohee",
+          "instruct": "조용히 속삭이듯 신비로운 느낌으로 말해줘.",
+          "text": "문이 천천히 열리며 서늘한 밤공기가 방 안으로 스며들었다. '드디어 찾았군요, 잃어버린 마지막 기록을.'",
+          "sfx_before": null,
+          "sfx_after": null,
+          "pause_after_ms": 1200
+        },
+        {
+          "chunk_id": "ch01_0004",
+          "speaker": "Sohee",
+          "instruct": "다시 따뜻하고 안정적인 나레이션 톤으로 여운을 남기며 마무리해줘.",
+          "text": "벽난로의 불빛이 책상 위 낡은 가죽 표지를 비추며, 길고 긴 이야기의 첫 페이지가 열리고 있었다.",
+          "sfx_before": null,
+          "sfx_after": null,
+          "pause_after_ms": 1800
+        }
+      ]
+    }
+  ]
+}

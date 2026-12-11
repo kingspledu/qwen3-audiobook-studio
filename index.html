@@ -764,6 +764,72 @@
     el.playBtn.addEventListener("click", () => startPlayback(0));
     el.stopBtn.addEventListener("click", stopPlayback);
 
+    // 페이지 열면 GitHub Pages에 기본 탑재된 demo_stems 자동 로드
+    async function loadBundledDemo() {
+      try {
+        let res = await fetch("./demo_stems/01_scripts/script.json");
+        if (!res.ok) res = await fetch("./demo_stems/script.json");
+        if (!res.ok) return;
+        state.script = await res.json();
+        el.pillScript.textContent = `📄 ${state.script.book_title || "기본 데모"} 로드됨`;
+        el.pillScript.classList.add("loaded");
+
+        const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
+        state.audioCtx = tempCtx;
+
+        const ch = state.script.chapters[0];
+        let voiceCount = 0;
+        let sfxCount = 0;
+
+        async function fetchDecode(relUrl, key) {
+          const r = await fetch(relUrl);
+          if (!r.ok) return null;
+          const arr = await r.arrayBuffer();
+          const buf = await state.audioCtx.decodeAudioData(arr);
+          state.buffers.set(key, buf);
+          return buf;
+        }
+
+        if (ch.ambience) {
+          const ab = await fetchDecode(`./demo_stems/03_ambience/${ch.ambience.id}.wav`, `amb:${ch.ambience.id}`);
+          if (ab) {
+            el.pillAmb.textContent = `🌧️ 앰비언스: ${ch.ambience.id} (${ab.duration.toFixed(1)}s 루프)`;
+            el.pillAmb.classList.add("loaded");
+          }
+        }
+
+        for (const chunk of ch.chunks) {
+          const vb = await fetchDecode(`./demo_stems/02_voice_chunks/${chunk.chunk_id}.wav`, `voice:${chunk.chunk_id}`);
+          if (vb) voiceCount++;
+          for (const k of ["sfx_before", "sfx_after"]) {
+            if (chunk[k]) {
+              const key = `sfx:${chunk[k].id}`;
+              if (!state.buffers.has(key)) {
+                const sb = await fetchDecode(`./demo_stems/04_sfx/${chunk[k].id}.wav`, key);
+                if (sb) sfxCount++;
+              }
+            }
+          }
+        }
+
+        el.pillVoice.textContent = `🎙️ 보이스 스템: ${voiceCount}개`;
+        if (voiceCount > 0) el.pillVoice.classList.add("loaded");
+        el.pillSfx.textContent = `👣 효과음(SFX): ${sfxCount}개`;
+        if (sfxCount > 0) el.pillSfx.classList.add("loaded");
+
+        if (voiceCount > 0) {
+          buildTimeline();
+          renderScriptList();
+          el.playBtn.disabled = false;
+          el.stopBtn.disabled = false;
+          el.exportBtn.disabled = false;
+        }
+      } catch (err) {
+        console.log("기본 데모 자동 로드 대기:", err);
+      }
+    }
+    window.addEventListener("DOMContentLoaded", loadBundledDemo);
+
     // OfflineAudioContext WAV Export
     el.exportBtn.addEventListener("click", async () => {
       if (!state.totalDuration) return;
