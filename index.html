@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwen3 시네마틱 오디오북 — 실시간 웹 마스터링 스튜디오</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131823;
+      --panel-2: #1a2130;
+      --border: #263147;
+      --text: #e6ecf5;
+      --muted: #8b9bb4;
+      --accent: #6366f1;
+      --accent-2: #22d3ee;
+      --ok: #10b981;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #161d2e, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.18);
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      color: #a5b4fc;
+      font-weight: 600;
+    }
+    .subtitle {
+      margin: 6px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button, .file-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 15px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+    button:hover, .file-btn:hover {
+      border-color: var(--accent);
+      background: #20293d;
+    }
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      border-color: transparent;
+      color: #fff;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.95fr;
+      gap: 20px;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .status-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .pill {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.loaded {
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.1);
+    }
+    canvas#viz {
+      width: 100%;
+      height: 110px;
+      border-radius: 12px;
+      background: #080b11;
+      border: 1px solid var(--border);
+      display: block;
+      margin-bottom: 14px;
+    }
+    .transport {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .time-readout {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.88rem;
+      color: var(--accent-2);
+      font-weight: 600;
+    }
+    .script-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 410px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .chunk-item {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .chunk-item:hover { border-color: #3f4f73; }
+    .chunk-item.active {
+      border-color: var(--accent-2);
+      background: rgba(34, 211, 238, 0.08);
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+    }
+    .chunk-meta {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .tag {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(99, 102, 241, 0.16);
+      color: #c7d2fe;
+      font-weight: 600;
+    }
+    .tag.sfx {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+    }
+    .chunk-text {
+      font-size: 0.94rem;
+      line-height: 1.55;
+    }
+    .control-group {
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+    }
+    .control-group:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 11px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+    }
+    .slider-val {
+      color: var(--accent-2);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-2);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .toggle-row label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .duck-indicator {
+      font-size: 0.76rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: var(--muted);
+    }
+    .duck-indicator.active {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🎧 Qwen3 시네마틱 오디오북 <span class="badge">Web Audio 실시간 마스터링</span></h1>
+        <p class="subtitle">Colab에서 따로 생성한 보이스 · 공간 앰비언스 · 효과음(SFX) 스템을 브라우저에서 실시간 덕킹 &amp; 마스터링하여 재생합니다.</p>
+      </div>
+      <div class="actions">
+        <label class="file-btn primary">
+          📂 Colab 스템 폴더 열기
+          <input id="folderInput" type="file" webkitdirectory multiple hidden />
+        </label>
+        <button id="exportBtn" disabled>💾 마스터링 WAV 저장</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <div id="pillScript" class="pill">📄 script.json: 대기 중</div>
+      <div id="pillVoice" class="pill">🎙️ 보이스 스템: 0개</div>
+      <div id="pillAmb" class="pill">🌧️ 앰비언스: 없음</div>
+      <div id="pillSfx" class="pill">👣 효과음(SFX): 0개</div>
+    </div>
+
+    <div class="grid">
+      <!-- 왼쪽: 플레이어 & 대본 타임라인 -->
+      <section class="card">
+        <h2>
+          <span>타임라인 &amp; 실시간 파형</span>
+          <span id="duckBadge" class="duck-indicator">Auto-Ducking 대기</span>
+        </h2>
+        <canvas id="viz" width="640" height="110"></canvas>
+        <div class="transport">
+          <button id="playBtn" class="primary" disabled>▶ 마스터링 재생</button>
+          <button id="stopBtn" disabled>⏹ 정지</button>
+          <span id="timeReadout" class="time-readout">00:00 / 00:00</span>
+        </div>
+        <div id="scriptList" class="script-list">
+          <div class="hint">
+            우측 상단 <b>「📂 Colab 스템 폴더 열기」</b>를 눌러 Colab에서 내려받은 프로젝트 폴더(<code>01_scripts</code>, <code>02_voice_chunks</code>, <code>03_ambience</code>, <code>04_sfx</code> 포함)를 선택하세요.<br /><br />
+            각 요소는 원본 그대로 유지되고, 재생할 때 브라우저의 <b>Web Audio API</b>가 실시간으로 EQ · 컴프레서 · 오토 덕킹을 적용해 마스터링된 사운드로 들려줍니다.
+          </div>
+        </div>
+      </section>
+
+      <!-- 오른쪽: 실시간 마스터링 콘솔 -->
+      <section class="card">
+        <h2>실시간 마스터링 콘솔</h2>
+
+        <div class="toggle-row">
+          <label>
+            <input id="masteringToggle" type="checkbox" checked />
+            🎛️ 실시간 마스터링 체인 ON (A/B 비교)
+          </label>
+          <span id="masterState" style="font-size:0.78rem; color:#6ee7b7; font-weight:600;">ACTIVE</span>
+        </div>
+
+        <div class="control-group">
+          <div class="slider-row">
+            <div class="slider-head"><span>🎙️ 보이스 볼륨 (Qwen3-TTS)</span><span id="valVoice" class="slider-val">0.0 dB</span></div>
+            <input id="slVoice" type="range" min="-12" max="9" step="0.5" value="0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>🌧️ 공간 앰비언스 기본 볼륨</span><span id="valAmb" class="slider-val">-15.0 dB</span></div>
+            <input id="slAmb" type="range" min="-36" max="0" step="0.5" value="-15" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>👣 효과음(SFX) 볼륨</span><span id="valSfx" class="slider-val">-4.0 dB</span></div>
+            <input id="slSfx" type="range" min="-24" max="6" step="0.5" value="-4" />
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="slider-row">
+            <div class="slider-head"><span>🦆 Auto-Ducking 감쇄 (말할 때 배경음 낮춤)</span><span id="valDuck" class="slider-val">-10.0 dB</span></div>
+            <input id="slDuck" type="range" min="-20" max="0" step="0.5" value="-10" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>✨ 보이스 명료도 EQ (3kHz Presence)</span><span id="valEq" class="slider-val">+2.5 dB</span></div>
+            <input id="slEq" type="range" min="-4" max="8" step="0.5" value="2.5" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>📻 마스터 컴프레서 강도 (오디오북 음압)</span><span id="valComp" class="slider-val">-20 dB</span></div>
+            <input id="slComp" type="range" min="-32" max="-6" step="1" value="-20" />
+          </div>
+        </div>
+
+        <p class="hint">
+          💡 <b>실시간 조절 팁:</b> 재생 중에 위 슬라이더나 <b>마스터링 ON/OFF</b>를 움직이면 즉시 소리가 바뀝니다. 마음에 드는 밸런스를 찾으면 상단의 <b>「💾 마스터링 WAV 저장」</b>으로 바로 추출할 수 있습니다.
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const dbToGain = (db) => Math.pow(10, db / 20);
+    const fmtTime = (sec) => {
+      const s = Math.max(0, Math.floor(sec));
+      return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    };
+
+    const state = {
+      script: null,
+      files: new Map(),      // basename -> File
+      buffers: new Map(),    // key -> AudioBuffer
+      timeline: [],          // scheduled events
+      totalDuration: 0,
+      audioCtx: null,
+      nodes: null,
+      activeSources: [],
+      isPlaying: false,
+      startTimeCtx: 0,
+      playOffset: 0,
+      rafId: null,
+    };
+
+    const el = {
+      folderInput: document.getElementById("folderInput"),
+      playBtn: document.getElementById("playBtn"),
+      stopBtn: document.getElementById("stopBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      scriptList: document.getElementById("scriptList"),
+      timeReadout: document.getElementById("timeReadout"),
+      duckBadge: document.getElementById("duckBadge"),
+      viz: document.getElementById("viz"),
+      masteringToggle: document.getElementById("masteringToggle"),
+      masterState: document.getElementById("masterState"),
+      pillScript: document.getElementById("pillScript"),
+      pillVoice: document.getElementById("pillVoice"),
+      pillAmb: document.getElementById("pillAmb"),
+      pillSfx: document.getElementById("pillSfx"),
+      slVoice: document.getElementById("slVoice"),
+      slAmb: document.getElementById("slAmb"),
+      slSfx: document.getElementById("slSfx"),
+      slDuck: document.getElementById("slDuck"),
+      slEq: document.getElementById("slEq"),
+      slComp: document.getElementById("slComp"),
+      valVoice: document.getElementById("valVoice"),
+      valAmb: document.getElementById("valAmb"),
+      valSfx: document.getElementById("valSfx"),
+      valDuck: document.getElementById("valDuck"),
+      valEq: document.getElementById("valEq"),
+      valComp: document.getElementById("valComp"),
+    };
+
+    function getParams() {
+      return {
+        masteringOn: el.masteringToggle.checked,
+        voiceDb: parseFloat(el.slVoice.value),
+        ambDb: parseFloat(el.slAmb.value),
+        sfxDb: parseFloat(el.slSfx.value),
+        duckDb: parseFloat(el.slDuck.value),
+        eqDb: parseFloat(el.slEq.value),
+        compThresh: parseFloat(el.slComp.value),
+      };
+    }
+
+    function updateSliderLabels() {
+      const p = getParams();
+      el.valVoice.textContent = `${p.voiceDb >= 0 ? "+" : ""}${p.voiceDb.toFixed(1)} dB`;
+      el.valAmb.textContent = `${p.ambDb.toFixed(1)} dB`;
+      el.valSfx.textContent = `${p.sfxDb >= 0 ? "+" : ""}${p.sfxDb.toFixed(1)} dB`;
+      el.valDuck.textContent = `${p.duckDb.toFixed(1)} dB`;
+      el.valEq.textContent = `${p.eqDb >= 0 ? "+" : ""}${p.eqDb.toFixed(1)} dB`;
+      el.valComp.textContent = `${p.compThresh} dB`;
+      el.masterState.textContent = p.masteringOn ? "ACTIVE" : "BYPASS (원본)";
+      el.masterState.style.color = p.masteringOn ? "#6ee7b7" : "#f59e0b";
+
+      if (state.nodes && state.audioCtx) {
+        const now = state.audioCtx.currentTime;
+        state.nodes.voiceGain.gain.setTargetAtTime(dbToGain(p.voiceDb), now, 0.03);
+        state.nodes.ambGain.gain.setTargetAtTime(dbToGain(p.ambDb), now, 0.03);
+        state.nodes.sfxGain.gain.setTargetAtTime(dbToGain(p.sfxDb), now, 0.03);
+        state.nodes.voiceEq.gain.setTargetAtTime(p.masteringOn ? p.eqDb : 0, now, 0.03);
+        state.nodes.voiceHpf.frequency.setTargetAtTime(p.masteringOn ? 80 : 10, now, 0.03);
+        state.nodes.comp.threshold.setTargetAtTime(p.masteringOn ? p.compThresh : 0, now, 0.03);
+        state.nodes.comp.ratio.setTargetAtTime(p.masteringOn ? 4 : 1, now, 0.03);
+        state.nodes.masterMakeup.gain.setTargetAtTime(p.masteringOn ? dbToGain(2.5) : 1.0, now, 0.03);
+      }
+    }
+
+    [el.slVoice, el.slAmb, el.slSfx, el.slDuck, el.slEq, el.slComp, el.masteringToggle].forEach((inp) => {
+      inp.addEventListener("input", updateSliderLabels);
+      inp.addEventListener("change", updateSliderLabels);
+    });
+    updateSliderLabels();
+
+    function buildAudioGraph(ctx) {
+      const p = getParams();
+      const voiceHpf = ctx.createBiquadFilter();
+      voiceHpf.type = "highpass";
+      voiceHpf.frequency.value = p.masteringOn ? 80 : 10;
+
+      const voiceEq = ctx.createBiquadFilter();
+      voiceEq.type = "peaking";
+      voiceEq.frequency.value = 3000;
+      voiceEq.Q.value = 1.1;
+      voiceEq.gain.value = p.masteringOn ? p.eqDb : 0;
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.value = dbToGain(p.voiceDb);
+
+      const ambDuckGain = ctx.createGain();
+      ambDuckGain.gain.value = 1.0;
+
+      const ambGain = ctx.createGain();
+      ambGain.gain.value = dbToGain(p.ambDb);
+
+      const sfxGain = ctx.createGain();
+      sfxGain.gain.value = dbToGain(p.sfxDb);
+
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = p.masteringOn ? p.compThresh : 0;
+      comp.knee.value = 12;
+      comp.ratio.value = p.masteringOn ? 4 : 1;
+      comp.attack.value = 0.005;
+      comp.release.value = 0.16;
+
+      const masterMakeup = ctx.createGain();
+      masterMakeup.gain.value = p.masteringOn ? dbToGain(2.5) : 1.0;
+
+      const analyser = ctx.createAnalyser ? ctx.createAnalyser() : null;
+      if (analyser) analyser.fftSize = 256;
+
+      voiceHpf.connect(voiceEq);
+      voiceEq.connect(voiceGain);
+      voiceGain.connect(comp);
+
+      ambDuckGain.connect(ambGain);
+      ambGain.connect(comp);
+
+      sfxGain.connect(comp);
+
+      comp.connect(masterMakeup);
+      if (analyser) {
+        masterMakeup.connect(analyser);
+        analyser.connect(ctx.destination);
+      } else {
+        masterMakeup.connect(ctx.destination);
+      }
+
+      return { voiceHpf, voiceEq, voiceGain, ambDuckGain, ambGain, sfxGain, comp, masterMakeup, analyser };
+    }
+
+    el.folderInput.addEventListener("change", async (e) => {
+      stopPlayback();
+      const fileList = Array.from(e.target.files || []);
+      if (!fileList.length) return;
+
+      state.files.clear();
+      state.buffers.clear();
+      for (const f of fileList) {
+        state.files.set(f.name, f);
+      }
+
+      const scriptFile = state.files.get("script.json");
+      if (!scriptFile) {
+        alert("선택한 폴더에서 script.json을 찾지 못했습니다. Colab 프로젝트 폴더 전체를 선택해 주세요.");
+        return;
+      }
+
+      state.script = JSON.parse(await scriptFile.text());
+      el.pillScript.textContent = `📄 ${state.script.book_title || "script.json"} 로드됨`;
+      el.pillScript.classList.add("loaded");
+
+      if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+      const ch = state.script.chapters[0];
+      let voiceCount = 0;
+      let sfxCount = 0;
+
+      async function decodeByName(filename, key) {
+        const f = state.files.get(filename);
+        if (!f) return null;
+        const arr = await f.arrayBuffer();
+        const buf = await state.audioCtx.decodeAudioData(arr.slice(0));
+        state.buffers.set(key, buf);
+        return buf;
+      }
+
+      if (ch.ambience) {
+        const ab = await decodeByName(`${ch.ambience.id}.wav`, `amb:${ch.ambience.id}`);
+        if (ab) {
+          el.pillAmb.textContent = `🌧️ 앰비언스: ${ch.ambience.id} (${ab.duration.toFixed(1)}s 루프)`;
+          el.pillAmb.classList.add("loaded");
+        }
+      }
+
+      for (const chunk of ch.chunks) {
+        const vb = await decodeByName(`${chunk.chunk_id}.wav`, `voice:${chunk.chunk_id}`);
+        if (vb) voiceCount++;
+        for (const k of ["sfx_before", "sfx_after"]) {
+          if (chunk[k]) {
+            const key = `sfx:${chunk[k].id}`;
+            if (!state.buffers.has(key)) {
+              const sb = await decodeByName(`${chunk[k].id}.wav`, key);
+              if (sb) sfxCount++;
+            }
+          }
+        }
+      }
+
+      el.pillVoice.textContent = `🎙️ 보이스 스템: ${voiceCount}개`;
+      if (voiceCount > 0) el.pillVoice.classList.add("loaded");
+      el.pillSfx.textContent = `👣 효과음(SFX): ${sfxCount}개`;
+      if (sfxCount > 0) el.pillSfx.classList.add("loaded");
+
+      buildTimeline();
+      renderScriptList();
+      el.playBtn.disabled = voiceCount === 0;
+      el.stopBtn.disabled = voiceCount === 0;
+      el.exportBtn.disabled = voiceCount === 0;
+    });
+
+    function buildTimeline() {
+      const ch = state.script.chapters[0];
+      const events = [];
+      let cursor = 1.0; // 시작 1초 앰비언스 인트로
+
+      for (let i = 0; i < ch.chunks.length; i++) {
+        const chunk = ch.chunks[i];
+        if (chunk.sfx_before) {
+          const buf = state.buffers.get(`sfx:${chunk.sfx_before.id}`);
+          if (buf) {
+            events.push({ type: "sfx", key: `sfx:${chunk.sfx_before.id}`, start: cursor, end: cursor + buf.duration, chunkIdx: i });
+            cursor += buf.duration + 0.25;
+          }
+        }
+        const vBuf = state.buffers.get(`voice:${chunk.chunk_id}`);
+        if (vBuf) {
+          events.push({ type: "voice", key: `voice:${chunk.chunk_id}`, start: cursor, end: cursor + vBuf.duration, chunkIdx: i, text: chunk.text });
+          cursor += vBuf.duration;
+        }
+        cursor += (chunk.pause_after_ms || 450) / 1000;
+
+        if (chunk.sfx_after) {
+          const buf = state.buffers.get(`sfx:${chunk.sfx_after.id}`);
+          if (buf) {
+            events.push({ type: "sfx", key: `sfx:${chunk.sfx_after.id}`, start: cursor, end: cursor + buf.duration, chunkIdx: i });
+            cursor += buf.duration + 0.35;
+          }
+        }
+      }
+
+      state.timeline = events;
+      state.totalDuration = cursor + 1.8;
+      el.timeReadout.textContent = `00:00 / ${fmtTime(state.totalDuration)}`;
+    }
+
+    function renderScriptList() {
+      const ch = state.script.chapters[0];
+      el.scriptList.innerHTML = "";
+      ch.chunks.forEach((chunk, idx) => {
+        const vEvent = state.timeline.find((ev) => ev.type === "voice" && ev.chunkIdx === idx);
+        const div = document.createElement("div");
+        div.className = "chunk-item";
+        div.dataset.idx = idx;
+        const sfxTags = [];
+        if (chunk.sfx_before) sfxTags.push(`<span class="tag sfx">앞 SFX: ${chunk.sfx_before.id}</span>`);
+        if (chunk.sfx_after) sfxTags.push(`<span class="tag sfx">뒤 SFX: ${chunk.sfx_after.id}</span>`);
+        div.innerHTML = `
+          <div class="chunk-meta">
+            <span class="tag">${chunk.chunk_id}</span>
+            <span>${vEvent ? fmtTime(vEvent.start) : "--:--"}</span>
+            ${sfxTags.join("")}
+          </div>
+          <div class="chunk-text">${chunk.text}</div>
+        `;
+        div.addEventListener("click", () => {
+          if (vEvent) startPlayback(Math.max(0, vEvent.start - 0.15));
+        });
+        el.scriptList.appendChild(div);
+      });
+    }
+
+    function scheduleOnContext(ctx, nodes, offsetSec = 0) {
+      const p = getParams();
+      const t0 = ctx.currentTime + 0.05;
+      const sources = [];
+      const ch = state.script.chapters[0];
+
+      // 1) Ambience Loop + Auto-Ducking envelope
+      if (ch.ambience) {
+        const ambBuf = state.buffers.get(`amb:${ch.ambience.id}`);
+        if (ambBuf) {
+          const src = ctx.createBufferSource();
+          src.buffer = ambBuf;
+          src.loop = true;
+          src.connect(nodes.ambDuckGain);
+          const remaining = Math.max(0.1, state.totalDuration - offsetSec);
+          src.start(t0, offsetSec % ambBuf.duration, remaining);
+          sources.push(src);
+
+          // Fade in/out & Auto-Ducking around every voice span
+          const duckGain = p.masteringOn ? dbToGain(p.duckDb) : 1.0;
+          nodes.ambDuckGain.gain.setValueAtTime(1.0, t0);
+          for (const ev of state.timeline) {
+            if (ev.type !== "voice") continue;
+            if (ev.end <= offsetSec) continue;
+            const vs = Math.max(0, ev.start - offsetSec - 0.12);
+            const ve = Math.max(0, ev.end - offsetSec + 0.18);
+            nodes.ambDuckGain.gain.setTargetAtTime(duckGain, t0 + vs, 0.08);
+            nodes.ambDuckGain.gain.setTargetAtTime(1.0, t0 + ve, 0.15);
+          }
+        }
+      }
+
+      // 2) Voice & SFX clips
+      for (const ev of state.timeline) {
+        if (ev.end <= offsetSec) continue;
+        const buf = state.buffers.get(ev.key);
+        if (!buf) continue;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ev.type === "voice" ? nodes.voiceHpf : nodes.sfxGain);
+        if (ev.start >= offsetSec) {
+          src.start(t0 + (ev.start - offsetSec));
+        } else {
+          src.start(t0, offsetSec - ev.start);
+        }
+        sources.push(src);
+      }
+      return { t0, sources };
+    }
+
+    async function startPlayback(offsetSec = 0) {
+      stopPlayback();
+      if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (state.audioCtx.state === "suspended") await state.audioCtx.resume();
+
+      state.nodes = buildAudioGraph(state.audioCtx);
+      const { t0, sources } = scheduleOnContext(state.audioCtx, state.nodes, offsetSec);
+      state.activeSources = sources;
+      state.startTimeCtx = t0;
+      state.playOffset = offsetSec;
+      state.isPlaying = true;
+      el.playBtn.textContent = "🔄 처음부터 다시 재생";
+      drawLoop();
+    }
+
+    function stopPlayback() {
+      state.isPlaying = false;
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+      for (const s of state.activeSources) {
+        try { s.stop(); } catch (_) {}
+      }
+      state.activeSources = [];
+      el.duckBadge.textContent = "Auto-Ducking 대기";
+      el.duckBadge.classList.remove("active");
+      document.querySelectorAll(".chunk-item.active").forEach((n) => n.classList.remove("active"));
+    }
+
+    function drawLoop() {
+      if (!state.isPlaying || !state.audioCtx || !state.nodes) return;
+      const cur = state.playOffset + Math.max(0, state.audioCtx.currentTime - state.startTimeCtx);
+      if (cur >= state.totalDuration) {
+        stopPlayback();
+        el.timeReadout.textContent = `${fmtTime(state.totalDuration)} / ${fmtTime(state.totalDuration)}`;
+        return;
+      }
+      el.timeReadout.textContent = `${fmtTime(cur)} / ${fmtTime(state.totalDuration)}`;
+
+      // Highlight active voice chunk & ducking badge
+      const activeVoice = state.timeline.find((ev) => ev.type === "voice" && cur >= ev.start && cur <= ev.end);
+      el.duckBadge.textContent = activeVoice ? "🦆 Auto-Ducking 작동 중" : "🌧️ 공간 앰비언스 복원";
+      el.duckBadge.classList.toggle("active", Boolean(activeVoice));
+
+      document.querySelectorAll(".chunk-item").forEach((node) => {
+        const isAct = activeVoice && Number(node.dataset.idx) === activeVoice.chunkIdx;
+        node.classList.toggle("active", Boolean(isAct));
+      });
+
+      // Spectrum Visualizer
+      const analyser = state.nodes.analyser;
+      if (analyser) {
+        const ctx2d = el.viz.getContext("2d");
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(data);
+        ctx2d.fillStyle = "#080b11";
+        ctx2d.fillRect(0, 0, el.viz.width, el.viz.height);
+        const barW = (el.viz.width / data.length) * 1.6;
+        let x = 0;
+        for (let i = 0; i < data.length; i++) {
+          const h = (data[i] / 255) * (el.viz.height - 10);
+          ctx2d.fillStyle = activeVoice ? "#22d3ee" : "#6366f1";
+          ctx2d.fillRect(x, el.viz.height - h, barW - 2, h);
+          x += barW;
+        }
+      }
+      state.rafId = requestAnimationFrame(drawLoop);
+    }
+
+    el.playBtn.addEventListener("click", () => startPlayback(0));
+    el.stopBtn.addEventListener("click", stopPlayback);
+
+    // OfflineAudioContext WAV Export
+    el.exportBtn.addEventListener("click", async () => {
+      if (!state.totalDuration) return;
+      el.exportBtn.disabled = true;
+      el.exportBtn.textContent = "⏳ 마스터링 렌더링 중...";
+      try {
+        const sr = 44100;
+        const offline = new OfflineAudioContext(2, Math.ceil(state.totalDuration * sr), sr);
+        const nodes = buildAudioGraph(offline);
+        scheduleOnContext(offline, nodes, 0);
+        const rendered = await offline.startRendering();
+        const wavBlob = audioBufferToWav(rendered);
+        const url = URL.createObjectURL(wavBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${state.script.book_title || "audiobook"}_web_mastered.wav`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } finally {
+        el.exportBtn.disabled = false;
+        el.exportBtn.textContent = "💾 마스터링 WAV 저장";
+      }
+    });
+
+    function audioBufferToWav(buffer) {
+      const numCh = buffer.numberOfChannels;
+      const len = buffer.length * numCh * 2 + 44;
+      const out = new ArrayBuffer(len);
+      const view = new DataView(out);
+      const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, len - 8, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numCh, true);
+      view.setUint32(24, buffer.sampleRate, true);
+      view.setUint32(28, buffer.sampleRate * numCh * 2, true);
+      view.setUint16(32, numCh * 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, buffer.length * numCh * 2, true);
+      let offset = 44;
+      const chans = Array.from({ length: numCh }, (_, c) => buffer.getChannelData(c));
+      for (let i = 0; i < buffer.length; i++) {
+        for (let c = 0; c < numCh; c++) {
+          const s = Math.max(-1, Math.min(1, chans[c][i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          offset += 2;
+        }
+      }
+      return new Blob([out], { type: "audio/wav" });
+    }
+  </script>
+</body>
+</html>
