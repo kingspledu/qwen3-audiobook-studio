@@ -293,6 +293,12 @@
       <div id="pillSfx" class="pill">👣 효과음(SFX): 0개</div>
     </div>
 
+    <div class="status-bar" id="soloBar" style="display:none; margin-top:-6px;">
+      <button id="soloAmbBtn" type="button">🔊 앰비언스만 듣기</button>
+      <button id="soloFootBtn" type="button">🔊 발자국만 듣기</button>
+      <button id="soloDoorBtn" type="button">🔊 문소리만 듣기</button>
+    </div>
+
     <div class="grid">
       <!-- 왼쪽: 플레이어 & 대본 타임라인 -->
       <section class="card">
@@ -324,6 +330,15 @@
             🎛️ 실시간 마스터링 체인 ON (A/B 비교)
           </label>
           <span id="masterState" style="font-size:0.78rem; color:#6ee7b7; font-weight:600;">ACTIVE</span>
+        </div>
+
+        <div class="toggle-row" id="doorVariantRow" style="display:none;">
+          <label for="doorSelect">🚪 문 효과음 버전</label>
+          <select id="doorSelect" style="background:#0f1420; color:#e6ecf5; border:1px solid #334155; border-radius:8px; padding:5px 8px; font-size:0.82rem;">
+            <option value="sfx:sfx_door_creak_real" selected>실제 녹음 원음 (Public Domain 추천)</option>
+            <option value="sfx:sfx_door_creak_ai_v2">AI 개선 버전 (AudioLDM 2 v2)</option>
+            <option value="sfx:sfx_door_creak">기존 AI 원본 (AudioLDM 2 v1)</option>
+          </select>
         </div>
 
         <div class="control-group">
@@ -412,6 +427,12 @@
       valDuck: document.getElementById("valDuck"),
       valEq: document.getElementById("valEq"),
       valComp: document.getElementById("valComp"),
+      soloBar: document.getElementById("soloBar"),
+      soloAmbBtn: document.getElementById("soloAmbBtn"),
+      soloFootBtn: document.getElementById("soloFootBtn"),
+      soloDoorBtn: document.getElementById("soloDoorBtn"),
+      doorVariantRow: document.getElementById("doorVariantRow"),
+      doorSelect: document.getElementById("doorSelect"),
     };
 
     function getParams() {
@@ -442,6 +463,9 @@
         state.nodes.voiceGain.gain.setTargetAtTime(dbToGain(p.voiceDb), now, 0.03);
         state.nodes.ambGain.gain.setTargetAtTime(dbToGain(p.ambDb), now, 0.03);
         state.nodes.sfxGain.gain.setTargetAtTime(dbToGain(p.sfxDb), now, 0.03);
+        if (state.nodes.sfxLpf) {
+          state.nodes.sfxLpf.frequency.setTargetAtTime(p.masteringOn ? 6500 : 20000, now, 0.03);
+        }
         state.nodes.voiceEq.gain.setTargetAtTime(p.masteringOn ? p.eqDb : 0, now, 0.03);
         state.nodes.voiceHpf.frequency.setTargetAtTime(p.masteringOn ? 80 : 10, now, 0.03);
         state.nodes.comp.threshold.setTargetAtTime(p.masteringOn ? p.compThresh : 0, now, 0.03);
@@ -477,6 +501,10 @@
       const ambGain = ctx.createGain();
       ambGain.gain.value = dbToGain(p.ambDb);
 
+      const sfxLpf = ctx.createBiquadFilter();
+      sfxLpf.type = "lowpass";
+      sfxLpf.frequency.value = p.masteringOn ? 6500 : 20000;
+
       const sfxGain = ctx.createGain();
       sfxGain.gain.value = dbToGain(p.sfxDb);
 
@@ -500,6 +528,7 @@
       ambDuckGain.connect(ambGain);
       ambGain.connect(comp);
 
+      sfxLpf.connect(sfxGain);
       sfxGain.connect(comp);
 
       comp.connect(masterMakeup);
@@ -510,7 +539,7 @@
         masterMakeup.connect(ctx.destination);
       }
 
-      return { voiceHpf, voiceEq, voiceGain, ambDuckGain, ambGain, sfxGain, comp, masterMakeup, analyser };
+      return { voiceHpf, voiceEq, voiceGain, ambDuckGain, ambGain, sfxLpf, sfxGain, comp, masterMakeup, analyser };
     }
 
     el.folderInput.addEventListener("change", async (e) => {
@@ -605,9 +634,13 @@
         cursor += (chunk.pause_after_ms || 450) / 1000;
 
         if (chunk.sfx_after) {
-          const buf = state.buffers.get(`sfx:${chunk.sfx_after.id}`);
+          let sfxKey = `sfx:${chunk.sfx_after.id}`;
+          if (chunk.sfx_after.id === "sfx_door_creak" && el.doorSelect && state.buffers.has(el.doorSelect.value)) {
+            sfxKey = el.doorSelect.value;
+          }
+          const buf = state.buffers.get(sfxKey);
           if (buf) {
-            events.push({ type: "sfx", key: `sfx:${chunk.sfx_after.id}`, start: cursor, end: cursor + buf.duration, chunkIdx: i });
+            events.push({ type: "sfx", key: sfxKey, start: cursor, end: cursor + buf.duration, chunkIdx: i });
             cursor += buf.duration + 0.35;
           }
         }
@@ -683,7 +716,7 @@
         if (!buf) continue;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(ev.type === "voice" ? nodes.voiceHpf : nodes.sfxGain);
+        src.connect(ev.type === "voice" ? nodes.voiceHpf : nodes.sfxLpf);
         if (ev.start >= offsetSec) {
           src.start(t0 + (ev.start - offsetSec));
         } else {
@@ -812,6 +845,15 @@
           }
         }
 
+        // 추가 문소리 버전(실제 녹음 CC0 + AI 개선 v2) 함께 로드
+        const realDoor = await fetchDecode("./demo_stems/04_sfx/sfx_door_creak_real.ogg", "sfx:sfx_door_creak_real");
+        const aiV2Door = await fetchDecode("./demo_stems/04_sfx/sfx_door_creak_ai_v2.wav", "sfx:sfx_door_creak_ai_v2");
+        if (realDoor || aiV2Door) {
+          el.doorVariantRow.style.display = "flex";
+          if (!realDoor && aiV2Door) el.doorSelect.value = "sfx:sfx_door_creak_ai_v2";
+        }
+        el.soloBar.style.display = "flex";
+
         el.pillVoice.textContent = `🎙️ 보이스 스템: ${voiceCount}개`;
         if (voiceCount > 0) el.pillVoice.classList.add("loaded");
         el.pillSfx.textContent = `👣 효과음(SFX): ${sfxCount}개`;
@@ -828,6 +870,36 @@
         console.log("기본 데모 자동 로드 대기:", err);
       }
     }
+
+    async function playSolo(key) {
+      stopPlayback();
+      const buf = state.buffers.get(key);
+      if (!buf) return;
+      if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (state.audioCtx.state === "suspended") await state.audioCtx.resume();
+      const src = state.audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(state.audioCtx.destination);
+      src.start();
+      state.activeSources = [src];
+    }
+
+    el.soloAmbBtn.addEventListener("click", () => playSolo("amb:amb_rain_fireplace"));
+    el.soloFootBtn.addEventListener("click", () => playSolo("sfx:sfx_footsteps_wood"));
+    el.soloDoorBtn.addEventListener("click", () => {
+      const k = state.buffers.has(el.doorSelect.value) ? el.doorSelect.value : "sfx:sfx_door_creak";
+      playSolo(k);
+    });
+    el.doorSelect.addEventListener("change", () => {
+      const wasPlaying = state.isPlaying;
+      stopPlayback();
+      if (state.script) {
+        buildTimeline();
+        renderScriptList();
+      }
+      if (wasPlaying) startPlayback(0);
+    });
+
     window.addEventListener("DOMContentLoaded", loadBundledDemo);
 
     // OfflineAudioContext WAV Export
